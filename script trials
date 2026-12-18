@@ -26,6 +26,12 @@ local autoLoad = false
 local underground = false
 local savedCFrame, platform, targetCFrame
 local slotNumber, slotName = 1, nil
+local farmMode = "tanah"
+local points = env.AntiAFK_Points or {}
+env.AntiAFK_Points = points
+local lastJump = 0
+local THREAT = 35
+local monsterCache = setmetatable({}, { __mode = "k" })
 local stateLabel
 local lastScan, lastTry = 0, 0
 local triggerCount = 0
@@ -144,7 +150,7 @@ local function refreshHeadTag()
 	gui.StatusLabel.TextColor3 = isEnabled and COLORS.on or COLORS.off
 end
 
-local FULL_SIZE = UDim2.fromOffset(240, 308)
+local FULL_SIZE = UDim2.fromOffset(240, 344)
 local MINI_SIZE = UDim2.fromOffset(240, 36)
 
 local MainFrame = create("Frame", {
@@ -210,6 +216,9 @@ local SlotInfo = textLabel(Body, {
 	TextColor3 = COLORS.subtext,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
+local ModeBtn = button(Body, "Mode: Bawah tanah", UDim2.fromOffset(10, 264), UDim2.fromOffset(104, 32), COLORS.neutral, 11)
+local AddBtn = button(Body, "+Titik (" .. #points .. ")", UDim2.fromOffset(118, 264), UDim2.fromOffset(70, 32), COLORS.neutral, 11)
+local ResetBtn = button(Body, "Reset", UDim2.fromOffset(192, 264), UDim2.fromOffset(38, 32), COLORS.danger, 10)
 
 local function updateStats()
 	local nextPing = math.max(0, PING_INTERVAL - (os.time() - lastPing))
@@ -318,6 +327,105 @@ local function goBack()
 	underground = false
 end
 
+local function isMonster(model)
+	if Players:GetPlayerFromCharacter(model) then return false end
+	local cached = monsterCache[model]
+	if cached == nil then
+		cached = model:FindFirstChildOfClass("Humanoid") ~= nil
+			and not model:FindFirstChildWhichIsA("ProximityPrompt", true)
+		monsterCache[model] = cached
+	end
+	return cached
+end
+
+local function monsterPositions()
+	local list = {}
+	local function check(m)
+		if m:IsA("Model") and isMonster(m) then
+			local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+			if r then table.insert(list, r.Position) end
+		end
+	end
+	for _, c in ipairs(workspace:GetChildren()) do
+		if c:IsA("Folder") then
+			for _, m in ipairs(c:GetChildren()) do check(m) end
+		else
+			check(c)
+		end
+	end
+	return list
+end
+
+local function wallPoints()
+	if #points > 0 then return points end
+	local list = {}
+	local arena = workspace:FindFirstChild("Arena")
+	local part = arena and (arena:IsA("BasePart") and arena or arena:FindFirstChildWhichIsA("BasePart", true))
+	if part then
+		local size = part.Size
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				local cf = part.CFrame * CFrame.new(sx * (size.X / 2 - 4), size.Y / 2 + 4, sz * (size.Z / 2 - 4))
+				table.insert(list, cf.Position)
+			end
+		end
+	end
+	return list
+end
+
+local function pickWall(avoid)
+	local monsters = monsterPositions()
+	local best, bestScore
+	for _, p in ipairs(wallPoints()) do
+		if not (avoid and (p - avoid).Magnitude < 5) then
+			local score = math.huge
+			for _, m in ipairs(monsters) do
+				score = math.min(score, (p - m).Magnitude)
+			end
+			if not best or score > bestScore then
+				best, bestScore = p, score
+			end
+		end
+	end
+	return best
+end
+
+local function goWall()
+	local root = getRoot()
+	local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	local p = pickWall(nil)
+	if not p then
+		if os.clock() - lastJump > 10 then
+			lastJump = os.clock()
+			notify("Titik tembok kosong, tekan +Titik")
+		end
+		return false
+	end
+	savedCFrame = root.CFrame
+	targetCFrame = CFrame.new(p)
+	pivotTo(targetCFrame)
+	return true
+end
+
+local function dodge()
+	if os.clock() - lastJump < 1.5 then return end
+	local here = targetCFrame.Position
+	for _, m in ipairs(monsterPositions()) do
+		if (m - here).Magnitude < THREAT then
+			local p = pickWall(here)
+			if p then
+				lastJump = os.clock()
+				targetCFrame = CFrame.new(p)
+				pivotTo(targetCFrame)
+			end
+			return
+		end
+	end
+end
+
 local function isVisible(obj)
 	while obj and not obj:IsA("LayerCollector") do
 		if obj:IsA("GuiObject") and not obj.Visible then
@@ -390,7 +498,7 @@ end
 task.spawn(function()
 	local loaded = false
 	while alive do
-		task.wait(0.5)
+		task.wait(0.3)
 		local inter = isIntermission()
 
 		if autoFarm then
@@ -399,8 +507,10 @@ task.spawn(function()
 			elseif not inter and not underground and stateLabel ~= nil
 				and getRoot() and os.clock() - lastTry >= 2 then
 				lastTry = os.clock()
-				local ok, success = pcall(goUnderground)
+				local ok, success = pcall(farmMode == "tembok" and goWall or goUnderground)
 				underground = ok and success == true
+			elseif underground and farmMode == "tembok" and targetCFrame then
+				pcall(dodge)
 			end
 		end
 
@@ -506,6 +616,29 @@ connect(FarmBtn.MouseButton1Click, function()
 		goBack()
 	end
 	setToggle(FarmBtn, autoFarm, "Auto Farm: ON", "Auto Farm: OFF")
+end)
+
+connect(ModeBtn.MouseButton1Click, function()
+	if underground then
+		goBack()
+	end
+	farmMode = farmMode == "tanah" and "tembok" or "tanah"
+	ModeBtn.Text = farmMode == "tanah" and "Mode: Bawah tanah" or "Mode: Tembok"
+end)
+
+connect(AddBtn.MouseButton1Click, function()
+	local root = getRoot()
+	if not root then return end
+	table.insert(points, root.Position + Vector3.new(0, 3, 0))
+	AddBtn.Text = "+Titik (" .. #points .. ")"
+	notify("Titik " .. #points .. " disimpan")
+end)
+
+connect(ResetBtn.MouseButton1Click, function()
+	for i = #points, 1, -1 do
+		points[i] = nil
+	end
+	AddBtn.Text = "+Titik (0)"
 end)
 
 connect(LoadBtn.MouseButton1Click, function()
