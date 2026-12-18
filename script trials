@@ -378,27 +378,12 @@ local function doLoad()
 		end
 	end
 
-	local character = LocalPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
-	local saver = backpack and backpack:FindFirstChild("Saver")
-	local equipped = false
-	if humanoid and saver then
-		equipped = pcall(function() humanoid:EquipTool(saver) end)
-		task.wait(0.5)
-	end
-
 	local events = ReplicatedStorage:FindFirstChild("Events")
 	local remote = events and events:FindFirstChild("Load")
 	if remote and pcall(function() remote:FireServer(number) end) then
 		notify("Load slot " .. number)
 	else
 		notify("Remote Load tidak ditemukan")
-	end
-
-	if equipped then
-		task.wait(1.5)
-		pcall(function() humanoid:UnequipTools() end)
 	end
 end
 
