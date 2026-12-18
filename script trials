@@ -21,15 +21,8 @@ local isEnabled = true
 local showTag = true
 local isMinimized = false
 local autoFarm = false
-local invis = false
 local underground = false
 local savedCFrame, platform, targetCFrame
-local farmMode = "tanah"
-local points = env.AntiAFK_Points or {}
-env.AntiAFK_Points = points
-local lastJump = 0
-local THREAT = 35
-local monsterCache = setmetatable({}, { __mode = "k" })
 local stateLabel
 local lastScan, lastTry = 0, 0
 local triggerCount = 0
@@ -111,6 +104,62 @@ local function getParent()
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
+local CODE = "angkah"
+
+do
+	local result
+	local gate = create("ScreenGui", { Name = "AntiAFK_Gate", ResetOnSpawn = false, DisplayOrder = 999 }, nil)
+	gate.Parent = getParent()
+	local frame = create("Frame", {
+		Size = UDim2.fromOffset(240, 128),
+		Position = UDim2.new(0.5, -120, 0.3, 0),
+		BackgroundColor3 = COLORS.bg,
+		BorderSizePixel = 0,
+	}, gate)
+	corner(10, frame)
+	textLabel(frame, {
+		Size = UDim2.new(1, -20, 0, 24),
+		Position = UDim2.fromOffset(10, 8),
+		Text = "Masukkan kode",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+	})
+	local box = create("TextBox", {
+		Size = UDim2.new(1, -20, 0, 34),
+		Position = UDim2.fromOffset(10, 38),
+		BackgroundColor3 = COLORS.neutral,
+		TextColor3 = COLORS.text,
+		PlaceholderText = "Kode",
+		Text = "",
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		ClearTextOnFocus = false,
+	}, frame)
+	corner(6, box)
+	local okBtn = button(frame, "Buka", UDim2.fromOffset(10, 82), UDim2.new(0.5, -14, 0, 34), COLORS.on, 14)
+	local cancelBtn = button(frame, "Batal", UDim2.new(0.5, 4, 0, 82), UDim2.new(0.5, -14, 0, 34), COLORS.danger, 14)
+
+	local function tryCode()
+		local typed = string.lower((string.gsub(box.Text, "%s", "")))
+		if typed == CODE then
+			result = true
+		else
+			notify("Kode salah")
+		end
+	end
+	okBtn.MouseButton1Click:Connect(tryCode)
+	box.FocusLost:Connect(function(enter)
+		if enter then tryCode() end
+	end)
+	cancelBtn.MouseButton1Click:Connect(function()
+		result = false
+	end)
+
+	repeat task.wait(0.2) until result ~= nil
+	gate:Destroy()
+	if not result then return end
+end
+
 local ScreenGui = create("ScreenGui", {
 	Name = "AntiAFK_UI",
 	ResetOnSpawn = false,
@@ -148,7 +197,7 @@ local function refreshHeadTag()
 	gui.StatusLabel.TextColor3 = isEnabled and COLORS.on or COLORS.off
 end
 
-local FULL_SIZE = UDim2.fromOffset(240, 312)
+local FULL_SIZE = UDim2.fromOffset(240, 236)
 local MINI_SIZE = UDim2.fromOffset(240, 36)
 
 local MainFrame = create("Frame", {
@@ -205,12 +254,6 @@ local Stats = textLabel(Body, {
 })
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
 local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
-local ModeBtn = button(Body, "Mode: Bawah tanah", UDim2.fromOffset(10, 198), UDim2.fromOffset(104, 32), COLORS.neutral, 11)
-local AddBtn = button(Body, "+Titik (" .. #points .. ")", UDim2.fromOffset(118, 198), UDim2.fromOffset(70, 32), COLORS.neutral, 11)
-local ResetBtn = button(Body, "Reset", UDim2.fromOffset(192, 198), UDim2.fromOffset(38, 32), COLORS.danger, 10)
-
-local InvisBtn = button(Body, "Invis (hanya di layarmu): OFF", UDim2.fromOffset(10, 238), wide(32), COLORS.neutral, 12)
-
 local function updateStats()
 	local nextPing = math.max(0, PING_INTERVAL - (os.time() - lastPing))
 	local t = os.time() - startTime
@@ -318,105 +361,6 @@ local function goBack()
 	underground = false
 end
 
-local function isMonster(model)
-	if Players:GetPlayerFromCharacter(model) then return false end
-	local cached = monsterCache[model]
-	if cached == nil then
-		cached = model:FindFirstChildOfClass("Humanoid") ~= nil
-			and not model:FindFirstChildWhichIsA("ProximityPrompt", true)
-		monsterCache[model] = cached
-	end
-	return cached
-end
-
-local function monsterPositions()
-	local list = {}
-	local function check(m)
-		if m:IsA("Model") and isMonster(m) then
-			local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
-			if r then table.insert(list, r.Position) end
-		end
-	end
-	for _, c in ipairs(workspace:GetChildren()) do
-		if c:IsA("Folder") then
-			for _, m in ipairs(c:GetChildren()) do check(m) end
-		else
-			check(c)
-		end
-	end
-	return list
-end
-
-local function wallPoints()
-	if #points > 0 then return points end
-	local list = {}
-	local arena = workspace:FindFirstChild("Arena")
-	local part = arena and (arena:IsA("BasePart") and arena or arena:FindFirstChildWhichIsA("BasePart", true))
-	if part then
-		local size = part.Size
-		for _, sx in ipairs({ -1, 1 }) do
-			for _, sz in ipairs({ -1, 1 }) do
-				local cf = part.CFrame * CFrame.new(sx * (size.X / 2 - 4), size.Y / 2 + 4, sz * (size.Z / 2 - 4))
-				table.insert(list, cf.Position)
-			end
-		end
-	end
-	return list
-end
-
-local function pickWall(avoid)
-	local monsters = monsterPositions()
-	local best, bestScore
-	for _, p in ipairs(wallPoints()) do
-		if not (avoid and (p - avoid).Magnitude < 5) then
-			local score = math.huge
-			for _, m in ipairs(monsters) do
-				score = math.min(score, (p - m).Magnitude)
-			end
-			if not best or score > bestScore then
-				best, bestScore = p, score
-			end
-		end
-	end
-	return best
-end
-
-local function goWall()
-	local root = getRoot()
-	local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-	if not root or not humanoid or humanoid.Health <= 0 then
-		return false
-	end
-	local p = pickWall(nil)
-	if not p then
-		if os.clock() - lastJump > 10 then
-			lastJump = os.clock()
-			notify("Titik tembok kosong, tekan +Titik")
-		end
-		return false
-	end
-	savedCFrame = root.CFrame
-	targetCFrame = CFrame.new(p)
-	pivotTo(targetCFrame)
-	return true
-end
-
-local function dodge()
-	if os.clock() - lastJump < 1.5 then return end
-	local here = targetCFrame.Position
-	for _, m in ipairs(monsterPositions()) do
-		if (m - here).Magnitude < THREAT then
-			local p = pickWall(here)
-			if p then
-				lastJump = os.clock()
-				targetCFrame = CFrame.new(p)
-				pivotTo(targetCFrame)
-			end
-			return
-		end
-	end
-end
-
 local function isVisible(obj)
 	while obj and not obj:IsA("LayerCollector") do
 		if obj:IsA("GuiObject") and not obj.Visible then
@@ -453,10 +397,8 @@ task.spawn(function()
 			elseif not inter and not underground and stateLabel ~= nil
 				and getRoot() and os.clock() - lastTry >= 2 then
 				lastTry = os.clock()
-				local ok, success = pcall(farmMode == "tembok" and goWall or goUnderground)
+				local ok, success = pcall(goUnderground)
 				underground = ok and success == true
-			elseif underground and farmMode == "tembok" and targetCFrame then
-				pcall(dodge)
 			end
 		end
 	end
@@ -469,34 +411,6 @@ task.spawn(function()
 		if isEnabled and os.time() - lastPing >= PING_INTERVAL then
 			doAntiAFK()
 		end
-	end
-end)
-
-local faceCache = setmetatable({}, { __mode = "k" })
-
-local function applyInvis(on)
-	local character = LocalPlayer.Character
-	if not character then return end
-	for _, d in ipairs(character:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.LocalTransparencyModifier = on and 1 or 0
-		elseif d:IsA("Decal") then
-			if on and faceCache[d] == nil then
-				faceCache[d] = d.Transparency
-			end
-			if on then
-				d.Transparency = 1
-			elseif faceCache[d] ~= nil then
-				d.Transparency = faceCache[d]
-				faceCache[d] = nil
-			end
-		end
-	end
-end
-
-connect(RunService.Heartbeat, function()
-	if invis then
-		applyInvis(true)
 	end
 end)
 
@@ -526,37 +440,6 @@ connect(FarmBtn.MouseButton1Click, function()
 		goBack()
 	end
 	setToggle(FarmBtn, autoFarm, "Auto Farm: ON", "Auto Farm: OFF")
-end)
-
-connect(InvisBtn.MouseButton1Click, function()
-	invis = not invis
-	if not invis then
-		applyInvis(false)
-	end
-	setToggle(InvisBtn, invis, "Invis (hanya di layarmu): ON", "Invis (hanya di layarmu): OFF")
-end)
-
-connect(ModeBtn.MouseButton1Click, function()
-	if underground then
-		goBack()
-	end
-	farmMode = farmMode == "tanah" and "tembok" or "tanah"
-	ModeBtn.Text = farmMode == "tanah" and "Mode: Bawah tanah" or "Mode: Tembok"
-end)
-
-connect(AddBtn.MouseButton1Click, function()
-	local root = getRoot()
-	if not root then return end
-	table.insert(points, root.Position + Vector3.new(0, 3, 0))
-	AddBtn.Text = "+Titik (" .. #points .. ")"
-	notify("Titik " .. #points .. " disimpan")
-end)
-
-connect(ResetBtn.MouseButton1Click, function()
-	for i = #points, 1, -1 do
-		points[i] = nil
-	end
-	AddBtn.Text = "+Titik (0)"
 end)
 
 connect(MinBtn.MouseButton1Click, function()
@@ -616,10 +499,6 @@ local function cleanup()
 	alive = false
 	isEnabled = false
 	autoFarm = false
-	if invis then
-		invis = false
-		applyInvis(false)
-	end
 
 	for _, c in ipairs(connections) do
 		pcall(function() c:Disconnect() end)
