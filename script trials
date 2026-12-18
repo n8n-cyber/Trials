@@ -1,0 +1,605 @@
+local Players = game:GetService("Players")
+local VirtualUser = game:GetService("VirtualUser")
+local CoreGui = game:GetService("CoreGui")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+local env = (getgenv and getgenv()) or _G
+
+if env.AntiAFK_Cleanup then
+	pcall(env.AntiAFK_Cleanup)
+end
+
+local DEPTH = 30
+local PING_INTERVAL = 240
+
+local alive = true
+local isEnabled = true
+local showTag = true
+local isMinimized = false
+local autoFarm = false
+local autoLoad = false
+local underground = false
+local savedCFrame, platform, targetCFrame
+local slotNumber, slotName = 1, nil
+local stateLabel
+local lastScan, lastTry = 0, 0
+local triggerCount = 0
+local startTime = os.time()
+local lastPing = os.time()
+local connections = {}
+
+local COLORS = {
+	bg = Color3.fromRGB(28, 28, 34),
+	header = Color3.fromRGB(36, 36, 44),
+	on = Color3.fromRGB(45, 180, 95),
+	off = Color3.fromRGB(120, 120, 130),
+	danger = Color3.fromRGB(200, 60, 60),
+	neutral = Color3.fromRGB(60, 60, 72),
+	text = Color3.fromRGB(255, 255, 255),
+	subtext = Color3.fromRGB(160, 160, 170),
+}
+
+local function connect(signal, callback)
+	local c = signal:Connect(callback)
+	table.insert(connections, c)
+	return c
+end
+
+local function create(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do
+		obj[k] = v
+	end
+	obj.Parent = parent
+	return obj
+end
+
+local function corner(radius, parent)
+	create("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+
+local function button(parent, text, pos, size, color, textSize)
+	local b = create("TextButton", {
+		Text = text,
+		Position = pos,
+		Size = size,
+		BackgroundColor3 = color,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = textSize or 13,
+	}, parent)
+	corner(6, b)
+	return b
+end
+
+local function textLabel(parent, props)
+	props.BackgroundTransparency = 1
+	props.TextColor3 = props.TextColor3 or COLORS.text
+	props.Font = props.Font or Enum.Font.Gotham
+	props.TextSize = props.TextSize or 12
+	props.TextXAlignment = Enum.TextXAlignment.Left
+	return create("TextLabel", props, parent)
+end
+
+local function notify(text)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", { Title = "Anti-AFK", Text = text, Duration = 3 })
+	end)
+end
+
+local function tween(obj, props)
+	pcall(function()
+		TweenService:Create(obj, TweenInfo.new(0.15), props):Play()
+	end)
+end
+
+local function getParent()
+	if gethui then
+		local ok, ui = pcall(gethui)
+		if ok and ui then return ui end
+	end
+	if pcall(function() return CoreGui.Name end) then return CoreGui end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local ScreenGui = create("ScreenGui", {
+	Name = "AntiAFK_UI",
+	ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 999,
+}, nil)
+ScreenGui.Parent = getParent()
+
+local function refreshHeadTag()
+	local character = LocalPlayer.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then return end
+
+	local gui = head:FindFirstChild("AFKTag")
+	if not gui then
+		gui = create("BillboardGui", {
+			Name = "AFKTag",
+			Size = UDim2.fromOffset(130, 28),
+			StudsOffset = Vector3.new(0, 3, 0),
+			AlwaysOnTop = true,
+			Adornee = head,
+		}, head)
+		create("TextLabel", {
+			Name = "StatusLabel",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			TextScaled = true,
+			TextStrokeTransparency = 0,
+			Font = Enum.Font.GothamBold,
+		}, gui)
+	end
+
+	gui.Enabled = showTag
+	gui.StatusLabel.Text = isEnabled and "Anti-AFK ON" or "Anti-AFK OFF"
+	gui.StatusLabel.TextColor3 = isEnabled and COLORS.on or COLORS.off
+end
+
+local FULL_SIZE = UDim2.fromOffset(240, 308)
+local MINI_SIZE = UDim2.fromOffset(240, 36)
+
+local MainFrame = create("Frame", {
+	Size = FULL_SIZE,
+	Position = UDim2.new(0.5, -120, 0.12, 0),
+	BackgroundColor3 = COLORS.bg,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, ScreenGui)
+corner(10, MainFrame)
+create("UIStroke", { Color = Color3.fromRGB(60, 60, 72), Thickness = 1 }, MainFrame)
+
+local Header = create("Frame", {
+	Size = UDim2.new(1, 0, 0, 36),
+	BackgroundColor3 = COLORS.header,
+	BorderSizePixel = 0,
+}, MainFrame)
+
+local Dot = create("Frame", {
+	Size = UDim2.fromOffset(10, 10),
+	Position = UDim2.new(0, 10, 0.5, -5),
+	BackgroundColor3 = COLORS.on,
+	BorderSizePixel = 0,
+}, Header)
+corner(5, Dot)
+
+textLabel(Header, {
+	Size = UDim2.new(1, -100, 1, 0),
+	Position = UDim2.fromOffset(28, 0),
+	Text = "Anti-AFK Panel",
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+})
+
+local MinBtn = button(Header, "-", UDim2.new(1, -66, 0, 4), UDim2.fromOffset(28, 28), COLORS.neutral, 16)
+local CloseBtn = button(Header, "X", UDim2.new(1, -34, 0, 4), UDim2.fromOffset(28, 28), COLORS.danger)
+
+local Body = create("Frame", {
+	Size = UDim2.new(1, 0, 1, -36),
+	Position = UDim2.fromOffset(0, 36),
+	BackgroundTransparency = 1,
+}, MainFrame)
+
+local function wide(height)
+	return UDim2.new(1, -20, 0, height)
+end
+
+local ToggleBtn = button(Body, "Status: AKTIF", UDim2.fromOffset(10, 10), wide(42), COLORS.on, 15)
+local Stats = textLabel(Body, {
+	Size = wide(48),
+	Position = UDim2.fromOffset(10, 58),
+	TextColor3 = COLORS.subtext,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
+local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
+local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 198), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
+local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 198), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
+local SlotInfo = textLabel(Body, {
+	Size = wide(20),
+	Position = UDim2.fromOffset(10, 240),
+	Text = "Save: 1",
+	TextColor3 = COLORS.subtext,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+
+local function updateStats()
+	local nextPing = math.max(0, PING_INTERVAL - (os.time() - lastPing))
+	local t = os.time() - startTime
+	Stats.Text = string.format(
+		"Uptime: %02d:%02d:%02d\nAnti-AFK terpicu: %dx\nPing cadangan: %ds lagi",
+		math.floor(t / 3600), math.floor((t % 3600) / 60), t % 60, triggerCount, nextPing
+	)
+end
+
+local function setToggle(btn, on, textOn, textOff)
+	btn.Text = on and textOn or textOff
+	tween(btn, { BackgroundColor3 = on and COLORS.on or COLORS.neutral })
+end
+
+local function updateEnabledUI()
+	ToggleBtn.Text = isEnabled and "Status: AKTIF" or "Status: MATI"
+	tween(ToggleBtn, { BackgroundColor3 = isEnabled and COLORS.on or COLORS.off })
+	tween(Dot, { BackgroundColor3 = isEnabled and COLORS.on or COLORS.off })
+	refreshHeadTag()
+end
+
+local function doAntiAFK()
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.new())
+	end)
+	triggerCount = triggerCount + 1
+	lastPing = os.time()
+	updateStats()
+end
+
+connect(LocalPlayer.Idled, function()
+	if isEnabled then
+		doAntiAFK()
+	end
+end)
+
+local function getRoot()
+	local character = LocalPlayer.Character
+	return character and character:FindFirstChild("HumanoidRootPart")
+end
+
+local function removePlatform()
+	if platform then
+		platform:Destroy()
+		platform = nil
+	end
+end
+
+local function pivotTo(cf)
+	local character = LocalPlayer.Character
+	if not character then return end
+	pcall(function()
+		character:PivotTo(cf)
+	end)
+	local root = getRoot()
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+local function goUnderground()
+	local character = LocalPlayer.Character
+	local root = getRoot()
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
+
+	local result = workspace:Raycast(root.Position, Vector3.new(0, -1000, 0), params)
+	local groundY = result and result.Position.Y or (root.Position.Y - 5)
+	local minY = workspace.FallenPartsDestroyHeight + 25
+	local y = math.min(math.max(groundY - DEPTH, minY), groundY - 10)
+
+	savedCFrame = root.CFrame
+	removePlatform()
+
+	platform = create("Part", {
+		Name = "AFKPlatform",
+		Size = Vector3.new(40, 2, 40),
+		Anchored = true,
+		CanCollide = true,
+		Transparency = 0.5,
+		Position = Vector3.new(root.Position.X, y, root.Position.Z),
+	}, workspace)
+
+	targetCFrame = CFrame.new(platform.Position + Vector3.new(0, 5, 0))
+	pivotTo(targetCFrame)
+	return true
+end
+
+local function goBack()
+	targetCFrame = nil
+	if savedCFrame then
+		pivotTo(savedCFrame)
+	end
+	removePlatform()
+	savedCFrame = nil
+	underground = false
+end
+
+local function isVisible(obj)
+	while obj and not obj:IsA("LayerCollector") do
+		if obj:IsA("GuiObject") and not obj.Visible then
+			return false
+		end
+		obj = obj.Parent
+	end
+	return obj == nil or obj.Enabled
+end
+
+local function isIntermission()
+	if not stateLabel or not stateLabel:IsDescendantOf(game) then
+		stateLabel = nil
+		if os.clock() - lastScan >= 3 then
+			lastScan = os.clock()
+			local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			local main = gui and gui:FindFirstChild("Main")
+			stateLabel = main and main:FindFirstChild("State")
+		end
+	end
+	return stateLabel ~= nil
+		and isVisible(stateLabel)
+		and string.find(string.lower(stateLabel.Text), "intermission", 1, true) ~= nil
+end
+
+local function listSlots()
+	local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local saver = main and main:FindFirstChild("Saver")
+	local list = saver and saver:FindFirstChild("ScrollingFrame")
+	local slots = {}
+	if list then
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("Frame") and tonumber(child.Name) then
+				table.insert(slots, child)
+			end
+		end
+		table.sort(slots, function(a, b)
+			return tonumber(a.Name) < tonumber(b.Name)
+		end)
+	end
+	return slots
+end
+
+local function nameOf(slot)
+	local box = slot:FindFirstChildWhichIsA("TextBox", true)
+	return box and box.Text or ""
+end
+
+local function doLoad()
+	local number = slotNumber
+	if slotName then
+		for _, slot in ipairs(listSlots()) do
+			if string.lower(nameOf(slot)) == string.lower(slotName) then
+				number = tonumber(slot.Name)
+				break
+			end
+		end
+	end
+
+	local events = ReplicatedStorage:FindFirstChild("Events")
+	local remote = events and events:FindFirstChild("Load")
+	if remote and pcall(function() remote:FireServer(number) end) then
+		notify("Load slot " .. number)
+	else
+		notify("Remote Load tidak ditemukan")
+	end
+end
+
+task.spawn(function()
+	local loaded = false
+	while alive do
+		task.wait(0.5)
+		local inter = isIntermission()
+
+		if autoFarm then
+			if inter and underground then
+				goBack()
+			elseif not inter and not underground and stateLabel ~= nil
+				and getRoot() and os.clock() - lastTry >= 2 then
+				lastTry = os.clock()
+				local ok, success = pcall(goUnderground)
+				underground = ok and success == true
+			end
+		end
+
+		if autoLoad and inter then
+			if not loaded then
+				loaded = true
+				task.wait(3)
+				if alive and autoLoad then
+					pcall(doLoad)
+				end
+			end
+		elseif not inter then
+			loaded = false
+		end
+	end
+end)
+
+task.spawn(function()
+	while alive do
+		updateStats()
+		task.wait(1)
+		if isEnabled and os.time() - lastPing >= PING_INTERVAL then
+			doAntiAFK()
+		end
+	end
+end)
+
+connect(RunService.Heartbeat, function()
+	if not underground or not targetCFrame then return end
+	local root = getRoot()
+	if root and (root.Position - targetCFrame.Position).Magnitude > 15 then
+		pivotTo(targetCFrame)
+	end
+end)
+
+local SlotList = create("ScrollingFrame", {
+	Size = UDim2.new(1, -20, 0, 150),
+	Position = UDim2.fromOffset(10, 100),
+	BackgroundColor3 = Color3.fromRGB(20, 20, 26),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 4,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ZIndex = 10,
+	Visible = false,
+}, Body)
+corner(6, SlotList)
+create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, SlotList)
+
+local function addSlotRow(index, name)
+	local label = name ~= "" and (index .. ". " .. name) or ("Slot " .. index)
+	local row = button(SlotList, label, UDim2.new(), UDim2.new(1, -6, 0, 30),
+		index == slotNumber and COLORS.on or COLORS.neutral)
+	row.ZIndex = 11
+	row.TextTruncate = Enum.TextTruncate.AtEnd
+	row.MouseButton1Click:Connect(function()
+		slotNumber = index
+		slotName = name ~= "" and name or nil
+		SlotInfo.Text = "Save: " .. index .. (slotName and (" - " .. slotName) or "")
+		SlotList.Visible = false
+	end)
+end
+
+connect(SlotBtn.MouseButton1Click, function()
+	if SlotList.Visible then
+		SlotList.Visible = false
+		return
+	end
+
+	for _, child in ipairs(SlotList:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	local slots = listSlots()
+	if #slots == 0 then
+		for i = 1, 5 do
+			addSlotRow(i, "")
+		end
+	else
+		for _, slot in ipairs(slots) do
+			addSlotRow(tonumber(slot.Name), nameOf(slot))
+		end
+	end
+	SlotList.Visible = true
+end)
+
+connect(ToggleBtn.MouseButton1Click, function()
+	isEnabled = not isEnabled
+	updateEnabledUI()
+	notify(isEnabled and "Diaktifkan" or "Dimatikan")
+end)
+
+connect(TagBtn.MouseButton1Click, function()
+	showTag = not showTag
+	TagBtn.Text = "Label kepala: " .. (showTag and "ON" or "OFF")
+	refreshHeadTag()
+end)
+
+connect(FarmBtn.MouseButton1Click, function()
+	autoFarm = not autoFarm
+	if not autoFarm and underground then
+		goBack()
+	end
+	setToggle(FarmBtn, autoFarm, "Auto Farm: ON", "Auto Farm: OFF")
+end)
+
+connect(LoadBtn.MouseButton1Click, function()
+	autoLoad = not autoLoad
+	setToggle(LoadBtn, autoLoad, "Auto Load Saver: ON", "Auto Load Saver: OFF")
+end)
+
+connect(MinBtn.MouseButton1Click, function()
+	isMinimized = not isMinimized
+	MinBtn.Text = isMinimized and "+" or "-"
+	if isMinimized then
+		Body.Visible = false
+		tween(MainFrame, { Size = MINI_SIZE })
+	else
+		tween(MainFrame, { Size = FULL_SIZE })
+		task.delay(0.1, function()
+			if alive and not isMinimized then
+				Body.Visible = true
+			end
+		end)
+	end
+end)
+
+do
+	local dragging, dragInput, dragStart, startPos
+
+	connect(Header.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = MainFrame.Position
+			local changed
+			changed = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					changed:Disconnect()
+				end
+			end)
+		end
+	end)
+
+	connect(Header.InputChanged, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	connect(UserInputService.InputChanged, function(input)
+		if dragging and input == dragInput then
+			local delta = input.Position - dragStart
+			MainFrame.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+local function cleanup()
+	alive = false
+	isEnabled = false
+	autoFarm = false
+	autoLoad = false
+
+	for _, c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	connections = {}
+	removePlatform()
+
+	local character = LocalPlayer.Character
+	local head = character and character:FindFirstChild("Head")
+	local tag = head and head:FindFirstChild("AFKTag")
+	if tag then tag:Destroy() end
+
+	ScreenGui:Destroy()
+	env.AntiAFK_Cleanup = nil
+end
+
+env.AntiAFK_Cleanup = cleanup
+connect(CloseBtn.MouseButton1Click, cleanup)
+
+connect(LocalPlayer.CharacterAdded, function(character)
+	removePlatform()
+	savedCFrame, targetCFrame = nil, nil
+	underground = false
+	character:WaitForChild("Head", 10)
+	if alive then
+		refreshHeadTag()
+	end
+end)
+
+updateStats()
+updateEnabledUI()
+notify("Anti-AFK aktif")
