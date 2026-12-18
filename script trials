@@ -104,62 +104,6 @@ local function getParent()
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local CODE = "angkah"
-
-do
-	local result
-	local gate = create("ScreenGui", { Name = "AntiAFK_Gate", ResetOnSpawn = false, DisplayOrder = 999 }, nil)
-	gate.Parent = getParent()
-	local frame = create("Frame", {
-		Size = UDim2.fromOffset(240, 128),
-		Position = UDim2.new(0.5, -120, 0.3, 0),
-		BackgroundColor3 = COLORS.bg,
-		BorderSizePixel = 0,
-	}, gate)
-	corner(10, frame)
-	textLabel(frame, {
-		Size = UDim2.new(1, -20, 0, 24),
-		Position = UDim2.fromOffset(10, 8),
-		Text = "Masukkan kode",
-		Font = Enum.Font.GothamBold,
-		TextSize = 14,
-	})
-	local box = create("TextBox", {
-		Size = UDim2.new(1, -20, 0, 34),
-		Position = UDim2.fromOffset(10, 38),
-		BackgroundColor3 = COLORS.neutral,
-		TextColor3 = COLORS.text,
-		PlaceholderText = "Kode",
-		Text = "",
-		Font = Enum.Font.Gotham,
-		TextSize = 14,
-		ClearTextOnFocus = false,
-	}, frame)
-	corner(6, box)
-	local okBtn = button(frame, "Buka", UDim2.fromOffset(10, 82), UDim2.new(0.5, -14, 0, 34), COLORS.on, 14)
-	local cancelBtn = button(frame, "Batal", UDim2.new(0.5, 4, 0, 82), UDim2.new(0.5, -14, 0, 34), COLORS.danger, 14)
-
-	local function tryCode()
-		local typed = string.lower((string.gsub(box.Text, "%s", "")))
-		if typed == CODE then
-			result = true
-		else
-			notify("Kode salah")
-		end
-	end
-	okBtn.MouseButton1Click:Connect(tryCode)
-	box.FocusLost:Connect(function(enter)
-		if enter then tryCode() end
-	end)
-	cancelBtn.MouseButton1Click:Connect(function()
-		result = false
-	end)
-
-	repeat task.wait(0.2) until result ~= nil
-	gate:Destroy()
-	if not result then return end
-end
-
 local ScreenGui = create("ScreenGui", {
 	Name = "AntiAFK_UI",
 	ResetOnSpawn = false,
@@ -254,6 +198,7 @@ local Stats = textLabel(Body, {
 })
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
 local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
+
 local function updateStats()
 	local nextPing = math.max(0, PING_INTERVAL - (os.time() - lastPing))
 	local t = os.time() - startTime
