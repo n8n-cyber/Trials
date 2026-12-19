@@ -22,6 +22,7 @@ local isEnabled = true
 local showTag = true
 local isMinimized = false
 local autoFarm = false
+local deepMode = false
 local autoLoad = false
 local underground = false
 local savedCFrame, platform, targetCFrame
@@ -200,7 +201,8 @@ local Stats = textLabel(Body, {
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
-local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
+local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), UDim2.fromOffset(104, 40), COLORS.neutral, 12)
+local DeepBtn = button(Body, "Farm Tembus: OFF", UDim2.fromOffset(126, 150), UDim2.fromOffset(104, 40), COLORS.neutral, 11)
 local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 198), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
 local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 198), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
 local SlotInfo = textLabel(Body, {
@@ -273,7 +275,7 @@ local function pivotTo(cf)
 	end
 end
 
-local function goUnderground()
+local function goUnderground(deep)
 	local character = LocalPlayer.Character
 	local root = getRoot()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -290,6 +292,9 @@ local function goUnderground()
 	local groundY = result and result.Position.Y or (root.Position.Y - 5)
 	local minY = workspace.FallenPartsDestroyHeight + 25
 	local y = math.min(math.max(groundY - DEPTH, minY), groundY - 10)
+	if deep then
+		y = math.min(minY, groundY - 10)
+	end
 
 	savedCFrame = root.CFrame
 	removePlatform()
@@ -402,7 +407,7 @@ task.spawn(function()
 			elseif not inter and not underground and stateLabel ~= nil
 				and getRoot() and os.clock() - lastTry >= 2 then
 				lastTry = os.clock()
-				local ok, success = pcall(goUnderground)
+				local ok, success = pcall(goUnderground, deepMode)
 				underground = ok and success == true
 			end
 		end
@@ -503,12 +508,21 @@ connect(TagBtn.MouseButton1Click, function()
 	refreshHeadTag()
 end)
 
-connect(FarmBtn.MouseButton1Click, function()
-	autoFarm = not autoFarm
-	if not autoFarm and underground then
+local function setFarm(on, deep)
+	if underground then
 		goBack()
 	end
-	setToggle(FarmBtn, autoFarm, "Auto Farm: ON", "Auto Farm: OFF")
+	autoFarm, deepMode = on, deep
+	setToggle(FarmBtn, on and not deep, "Auto Farm: ON", "Auto Farm: OFF")
+	setToggle(DeepBtn, on and deep, "Farm Tembus: ON", "Farm Tembus: OFF")
+end
+
+connect(FarmBtn.MouseButton1Click, function()
+	setFarm(not (autoFarm and not deepMode), false)
+end)
+
+connect(DeepBtn.MouseButton1Click, function()
+	setFarm(not (autoFarm and deepMode), true)
 end)
 
 connect(LoadBtn.MouseButton1Click, function()
