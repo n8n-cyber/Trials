@@ -22,7 +22,8 @@ local isEnabled = true
 local showTag = true
 local isMinimized = false
 local autoFarm = false
-local deepMode = false
+local noclip = false
+local noclipSaved = setmetatable({}, { __mode = "k" })
 local autoLoad = false
 local underground = false
 local savedCFrame, platform, targetCFrame
@@ -202,7 +203,7 @@ local Stats = textLabel(Body, {
 })
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
 local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
-local DeepBtn = button(Body, "Tembus Bangunan: OFF", UDim2.fromOffset(10, 196), wide(34), COLORS.neutral, 13)
+local NoclipBtn = button(Body, "Tembus Bangunan: OFF", UDim2.fromOffset(10, 196), wide(34), COLORS.neutral, 13)
 local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 236), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
 local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 236), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
 local SlotInfo = textLabel(Body, {
@@ -275,7 +276,7 @@ local function pivotTo(cf)
 	end
 end
 
-local function goUnderground(deep)
+local function goUnderground()
 	local character = LocalPlayer.Character
 	local root = getRoot()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -292,9 +293,6 @@ local function goUnderground(deep)
 	local groundY = result and result.Position.Y or (root.Position.Y - 5)
 	local minY = workspace.FallenPartsDestroyHeight + 25
 	local y = math.min(math.max(groundY - DEPTH, minY), groundY - 10)
-	if deep then
-		y = math.min(minY, groundY - 10)
-	end
 
 	savedCFrame = root.CFrame
 	removePlatform()
@@ -407,7 +405,7 @@ task.spawn(function()
 			elseif not inter and not underground and stateLabel ~= nil
 				and getRoot() and os.clock() - lastTry >= 2 then
 				lastTry = os.clock()
-				local ok, success = pcall(goUnderground, deepMode)
+				local ok, success = pcall(goUnderground)
 				underground = ok and success == true
 			end
 		end
@@ -508,21 +506,40 @@ connect(TagBtn.MouseButton1Click, function()
 	refreshHeadTag()
 end)
 
-local function setFarm(on, deep)
-	if underground then
+connect(FarmBtn.MouseButton1Click, function()
+	autoFarm = not autoFarm
+	if not autoFarm and underground then
 		goBack()
 	end
-	autoFarm, deepMode = on, deep
-	setToggle(FarmBtn, on and not deep, "Auto Farm: ON", "Auto Farm: OFF")
-	setToggle(DeepBtn, on and deep, "Tembus Bangunan: ON", "Tembus Bangunan: OFF")
-end
-
-connect(FarmBtn.MouseButton1Click, function()
-	setFarm(not (autoFarm and not deepMode), false)
+	setToggle(FarmBtn, autoFarm, "Auto Farm: ON", "Auto Farm: OFF")
 end)
 
-connect(DeepBtn.MouseButton1Click, function()
-	setFarm(not (autoFarm and deepMode), true)
+local function restoreCollide()
+	for part in pairs(noclipSaved) do
+		if part.Parent then
+			part.CanCollide = true
+		end
+		noclipSaved[part] = nil
+	end
+end
+
+connect(RunService.Stepped, function()
+	local character = noclip and LocalPlayer.Character
+	if not character then return end
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") and part.CanCollide then
+			noclipSaved[part] = true
+			part.CanCollide = false
+		end
+	end
+end)
+
+connect(NoclipBtn.MouseButton1Click, function()
+	noclip = not noclip
+	if not noclip then
+		restoreCollide()
+	end
+	setToggle(NoclipBtn, noclip, "Tembus Bangunan: ON", "Tembus Bangunan: OFF")
 end)
 
 connect(LoadBtn.MouseButton1Click, function()
@@ -588,6 +605,8 @@ local function cleanup()
 	isEnabled = false
 	autoFarm = false
 	autoLoad = false
+	noclip = false
+	restoreCollide()
 
 	for _, c in ipairs(connections) do
 		pcall(function() c:Disconnect() end)
