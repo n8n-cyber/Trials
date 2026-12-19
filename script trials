@@ -145,7 +145,7 @@ local function refreshHeadTag()
 	gui.StatusLabel.TextColor3 = isEnabled and COLORS.on or COLORS.off
 end
 
-local FULL_SIZE = UDim2.fromOffset(240, 308)
+local FULL_SIZE = UDim2.fromOffset(240, 342)
 local MINI_SIZE = UDim2.fromOffset(240, 36)
 
 local MainFrame = create("Frame", {
@@ -201,13 +201,13 @@ local Stats = textLabel(Body, {
 	TextYAlignment = Enum.TextYAlignment.Top,
 })
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
-local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), UDim2.fromOffset(104, 40), COLORS.neutral, 12)
-local DeepBtn = button(Body, "Farm Tembus: OFF", UDim2.fromOffset(126, 150), UDim2.fromOffset(104, 40), COLORS.neutral, 11)
-local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 198), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
-local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 198), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
+local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
+local DeepBtn = button(Body, "Tembus Bangunan: OFF", UDim2.fromOffset(10, 196), wide(34), COLORS.neutral, 13)
+local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 236), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
+local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 236), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
 local SlotInfo = textLabel(Body, {
 	Size = wide(20),
-	Position = UDim2.fromOffset(10, 240),
+	Position = UDim2.fromOffset(10, 278),
 	Text = "Save: 1",
 	TextColor3 = COLORS.subtext,
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -514,7 +514,7 @@ local function setFarm(on, deep)
 	end
 	autoFarm, deepMode = on, deep
 	setToggle(FarmBtn, on and not deep, "Auto Farm: ON", "Auto Farm: OFF")
-	setToggle(DeepBtn, on and deep, "Farm Tembus: ON", "Farm Tembus: OFF")
+	setToggle(DeepBtn, on and deep, "Tembus Bangunan: ON", "Tembus Bangunan: OFF")
 end
 
 connect(FarmBtn.MouseButton1Click, function()
