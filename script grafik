@@ -1,0 +1,52 @@
+local Lighting = game:GetService("Lighting")
+
+pcall(function()
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+end)
+
+-- batasi FPS supaya HP tidak cepat panas (jika didukung)
+if setfpscap then
+	pcall(setfpscap, 30)
+end
+
+Lighting.GlobalShadows = false
+Lighting.FogEnd = 1e10
+
+local terrain = workspace:FindFirstChildOfClass("Terrain")
+if terrain then
+	terrain.WaterWaveSize = 0
+	terrain.WaterWaveSpeed = 0
+	terrain.WaterReflectance = 0
+end
+
+local EFFECTS = { "ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles", "PostEffect" }
+
+local function lighten(obj)
+	pcall(function()
+		if obj:IsA("BasePart") then
+			obj.Material = Enum.Material.SmoothPlastic
+			obj.Reflectance = 0
+			obj.CastShadow = false
+			return
+		end
+		for _, class in ipairs(EFFECTS) do
+			if obj:IsA(class) then
+				obj.Enabled = false
+				return
+			end
+		end
+	end)
+end
+
+for _, obj in ipairs(Lighting:GetDescendants()) do
+	lighten(obj)
+end
+
+for i, obj in ipairs(workspace:GetDescendants()) do
+	lighten(obj)
+	if i % 500 == 0 then
+		task.wait() -- jeda supaya tidak freeze
+	end
+end
+
+workspace.DescendantAdded:Connect(lighten)
