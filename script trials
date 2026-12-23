@@ -25,8 +25,7 @@ local noclip = false
 local noclipSaved = setmetatable({}, { __mode = "k" })
 local underground = false
 local savedCFrame, platform, targetCFrame
-local stateLabel
-local lastScan, lastTry = 0, 0
+local lastTry = 0
 local triggerCount = 0
 local startTime = os.time()
 local lastPing = os.time()
@@ -309,45 +308,13 @@ local function goBack()
 	underground = false
 end
 
-local function isVisible(obj)
-	while obj and not obj:IsA("LayerCollector") do
-		if obj:IsA("GuiObject") and not obj.Visible then
-			return false
-		end
-		obj = obj.Parent
-	end
-	return obj == nil or obj.Enabled
-end
-
-local function isIntermission()
-	if not stateLabel or not stateLabel:IsDescendantOf(game) then
-		stateLabel = nil
-		if os.clock() - lastScan >= 3 then
-			lastScan = os.clock()
-			local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			local main = gui and gui:FindFirstChild("Main")
-			stateLabel = main and main:FindFirstChild("State")
-		end
-	end
-	return stateLabel ~= nil
-		and isVisible(stateLabel)
-		and string.find(string.lower(stateLabel.Text), "intermission", 1, true) ~= nil
-end
-
 task.spawn(function()
 	while alive do
 		task.wait(0.5)
-		local inter = isIntermission()
-
-		if autoFarm then
-			if inter and underground then
-				goBack()
-			elseif not inter and not underground and stateLabel ~= nil
-				and getRoot() and os.clock() - lastTry >= 2 then
-				lastTry = os.clock()
-				local ok, success = pcall(goUnderground)
-				underground = ok and success == true
-			end
+		if autoFarm and not underground and getRoot() and os.clock() - lastTry >= 2 then
+			lastTry = os.clock()
+			local ok, success = pcall(goUnderground)
+			underground = ok and success == true
 		end
 	end
 end)
