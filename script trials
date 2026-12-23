@@ -5,7 +5,6 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 local env = (getgenv and getgenv()) or _G
@@ -24,10 +23,8 @@ local isMinimized = false
 local autoFarm = false
 local noclip = false
 local noclipSaved = setmetatable({}, { __mode = "k" })
-local autoLoad = false
 local underground = false
 local savedCFrame, platform, targetCFrame
-local slotNumber, slotName = 1, nil
 local stateLabel
 local lastScan, lastTry = 0, 0
 local triggerCount = 0
@@ -146,7 +143,7 @@ local function refreshHeadTag()
 	gui.StatusLabel.TextColor3 = isEnabled and COLORS.on or COLORS.off
 end
 
-local FULL_SIZE = UDim2.fromOffset(240, 342)
+local FULL_SIZE = UDim2.fromOffset(240, 276)
 local MINI_SIZE = UDim2.fromOffset(240, 36)
 
 local MainFrame = create("Frame", {
@@ -204,15 +201,6 @@ local Stats = textLabel(Body, {
 local TagBtn = button(Body, "Label kepala: ON", UDim2.fromOffset(10, 110), wide(32), COLORS.neutral)
 local FarmBtn = button(Body, "Auto Farm: OFF", UDim2.fromOffset(10, 150), wide(40), COLORS.neutral, 14)
 local NoclipBtn = button(Body, "Tembus Bangunan: OFF", UDim2.fromOffset(10, 196), wide(34), COLORS.neutral, 13)
-local LoadBtn = button(Body, "Auto Load Saver: OFF", UDim2.fromOffset(10, 236), UDim2.new(1, -80, 0, 36), COLORS.neutral, 12)
-local SlotBtn = button(Body, "Pilih", UDim2.new(1, -62, 0, 236), UDim2.fromOffset(52, 36), COLORS.neutral, 12)
-local SlotInfo = textLabel(Body, {
-	Size = wide(20),
-	Position = UDim2.fromOffset(10, 278),
-	Text = "Save: 1",
-	TextColor3 = COLORS.subtext,
-	TextTruncate = Enum.TextTruncate.AtEnd,
-})
 
 local function updateStats()
 	local nextPing = math.max(0, PING_INTERVAL - (os.time() - lastPing))
@@ -346,55 +334,7 @@ local function isIntermission()
 		and string.find(string.lower(stateLabel.Text), "intermission", 1, true) ~= nil
 end
 
-local function listSlots()
-	local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local main = gui and gui:FindFirstChild("Main")
-	local saver = main and main:FindFirstChild("Saver")
-	local list = saver and saver:FindFirstChild("ScrollingFrame")
-	local slots = {}
-	if list then
-		for _, child in ipairs(list:GetChildren()) do
-			if child:IsA("Frame") and tonumber(child.Name) then
-				table.insert(slots, child)
-			end
-		end
-		table.sort(slots, function(a, b)
-			return tonumber(a.Name) < tonumber(b.Name)
-		end)
-	end
-	return slots
-end
-
-local function nameOf(slot)
-	local box = slot:FindFirstChildWhichIsA("TextBox", true)
-	return box and box.Text or ""
-end
-
-local function doLoad()
-	local number = slotNumber
-	if slotName then
-		for _, slot in ipairs(listSlots()) do
-			if string.lower(nameOf(slot)) == string.lower(slotName) then
-				number = tonumber(slot.Name)
-				break
-			end
-		end
-	end
-
-	local events = ReplicatedStorage:FindFirstChild("Events")
-	local remote = events and events:FindFirstChild("Load")
-	local before = #workspace:GetChildren()
-	if remote and pcall(function() remote:FireServer(number) end) then
-		notify("Load slot " .. number)
-		task.wait(2.5)
-		notify("Objek baru di Workspace: " .. (#workspace:GetChildren() - before))
-	else
-		notify("Remote Load tidak ditemukan")
-	end
-end
-
 task.spawn(function()
-	local loaded = false
 	while alive do
 		task.wait(0.5)
 		local inter = isIntermission()
@@ -408,18 +348,6 @@ task.spawn(function()
 				local ok, success = pcall(goUnderground)
 				underground = ok and success == true
 			end
-		end
-
-		if autoLoad and inter then
-			if not loaded then
-				loaded = true
-				task.wait(3)
-				if alive and autoLoad then
-					pcall(doLoad)
-				end
-			end
-		elseif not inter then
-			loaded = false
 		end
 	end
 end)
@@ -440,58 +368,6 @@ connect(RunService.Heartbeat, function()
 	if root and (root.Position - targetCFrame.Position).Magnitude > 15 then
 		pivotTo(targetCFrame)
 	end
-end)
-
-local SlotList = create("ScrollingFrame", {
-	Size = UDim2.new(1, -20, 0, 150),
-	Position = UDim2.fromOffset(10, 100),
-	BackgroundColor3 = Color3.fromRGB(20, 20, 26),
-	BorderSizePixel = 0,
-	ScrollBarThickness = 4,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ZIndex = 10,
-	Visible = false,
-}, Body)
-corner(6, SlotList)
-create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, SlotList)
-
-local function addSlotRow(index, name)
-	local label = name ~= "" and (index .. ". " .. name) or ("Slot " .. index)
-	local row = button(SlotList, label, UDim2.new(), UDim2.new(1, -6, 0, 30),
-		index == slotNumber and COLORS.on or COLORS.neutral)
-	row.ZIndex = 11
-	row.TextTruncate = Enum.TextTruncate.AtEnd
-	row.MouseButton1Click:Connect(function()
-		slotNumber = index
-		slotName = name ~= "" and name or nil
-		SlotInfo.Text = "Save: " .. index .. (slotName and (" - " .. slotName) or "")
-		SlotList.Visible = false
-	end)
-end
-
-connect(SlotBtn.MouseButton1Click, function()
-	if SlotList.Visible then
-		SlotList.Visible = false
-		return
-	end
-
-	for _, child in ipairs(SlotList:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
-	end
-	local slots = listSlots()
-	if #slots == 0 then
-		for i = 1, 5 do
-			addSlotRow(i, "")
-		end
-	else
-		for _, slot in ipairs(slots) do
-			addSlotRow(tonumber(slot.Name), nameOf(slot))
-		end
-	end
-	SlotList.Visible = true
 end)
 
 connect(ToggleBtn.MouseButton1Click, function()
@@ -540,11 +416,6 @@ connect(NoclipBtn.MouseButton1Click, function()
 		restoreCollide()
 	end
 	setToggle(NoclipBtn, noclip, "Tembus Bangunan: ON", "Tembus Bangunan: OFF")
-end)
-
-connect(LoadBtn.MouseButton1Click, function()
-	autoLoad = not autoLoad
-	setToggle(LoadBtn, autoLoad, "Auto Load Saver: ON", "Auto Load Saver: OFF")
 end)
 
 connect(MinBtn.MouseButton1Click, function()
@@ -604,7 +475,6 @@ local function cleanup()
 	alive = false
 	isEnabled = false
 	autoFarm = false
-	autoLoad = false
 	noclip = false
 	restoreCollide()
 
