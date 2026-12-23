@@ -14,6 +14,7 @@ if env.AntiAFK_Cleanup then
 end
 
 local DEPTH = 30
+local FPS_CAP = 5
 local PING_INTERVAL = 240
 
 local alive = true
@@ -450,6 +451,9 @@ local function cleanup()
 	end
 	connections = {}
 	removePlatform()
+	if setfpscap then
+		pcall(setfpscap, 60)
+	end
 
 	local character = LocalPlayer.Character
 	local head = character and character:FindFirstChild("Head")
@@ -470,6 +474,59 @@ connect(LocalPlayer.CharacterAdded, function(character)
 	character:WaitForChild("Head", 10)
 	if alive then
 		refreshHeadTag()
+	end
+end)
+
+local Lighting = game:GetService("Lighting")
+local EFFECTS = { "ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles", "PostEffect" }
+
+local function lighten(obj)
+	pcall(function()
+		if obj:IsA("BasePart") then
+			obj.Material = Enum.Material.SmoothPlastic
+			obj.Reflectance = 0
+			obj.CastShadow = false
+			return
+		end
+		for _, class in ipairs(EFFECTS) do
+			if obj:IsA(class) then
+				obj.Enabled = false
+				return
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	pcall(function()
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+	if setfpscap then
+		pcall(setfpscap, FPS_CAP)
+	end
+
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 1e10
+
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		terrain.WaterWaveSize = 0
+		terrain.WaterWaveSpeed = 0
+		terrain.WaterReflectance = 0
+	end
+
+	for _, obj in ipairs(Lighting:GetDescendants()) do
+		lighten(obj)
+	end
+
+	connect(workspace.DescendantAdded, lighten)
+
+	for i, obj in ipairs(workspace:GetDescendants()) do
+		if not alive then return end
+		lighten(obj)
+		if i % 500 == 0 then
+			task.wait()
+		end
 	end
 end)
 
