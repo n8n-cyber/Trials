@@ -6,7 +6,7 @@ end)
 
 -- batasi FPS supaya HP tidak cepat panas (jika didukung)
 if setfpscap then
-	pcall(setfpscap, 30)
+	pcall(setfpscap, 20)
 end
 
 Lighting.GlobalShadows = false
