@@ -478,7 +478,20 @@ connect(LocalPlayer.CharacterAdded, function(character)
 end)
 
 local Lighting = game:GetService("Lighting")
-local EFFECTS = { "ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles", "PostEffect" }
+local EFFECTS = {
+	ParticleEmitter = "Enabled",
+	Trail = "Enabled",
+	Beam = "Enabled",
+	Smoke = "Enabled",
+	Fire = "Enabled",
+	Sparkles = "Enabled",
+	PostEffect = "Enabled",
+	Clouds = "Enabled",
+	Highlight = "Enabled",
+	Light = "Enabled",
+	ForceField = "Visible",
+	Explosion = "Visible",
+}
 
 local function lighten(obj)
 	pcall(function()
@@ -488,9 +501,15 @@ local function lighten(obj)
 			obj.CastShadow = false
 			return
 		end
-		for _, class in ipairs(EFFECTS) do
+		if obj:IsA("Atmosphere") then
+			obj.Density = 0
+			obj.Haze = 0
+			obj.Glare = 0
+			return
+		end
+		for class, prop in pairs(EFFECTS) do
 			if obj:IsA(class) then
-				obj.Enabled = false
+				obj[prop] = false
 				return
 			end
 		end
@@ -513,7 +532,14 @@ task.spawn(function()
 		terrain.WaterWaveSize = 0
 		terrain.WaterWaveSpeed = 0
 		terrain.WaterReflectance = 0
+		pcall(function()
+			terrain.Decoration = false
+		end)
 	end
+	pcall(function()
+		Lighting.EnvironmentDiffuseScale = 0
+		Lighting.EnvironmentSpecularScale = 0
+	end)
 
 	for _, obj in ipairs(Lighting:GetDescendants()) do
 		lighten(obj)
